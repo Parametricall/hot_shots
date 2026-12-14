@@ -18,7 +18,7 @@
 >   `create_profile_after_sign_up` trigger and `hook_before_user_created` exist
 >   (migration `20261021000000`).
 > - `readRealtimeToken` hands the browser the session's own access token.
-> - The home-apps repo has `plans/003-identity.md`, with Phases A and B done.
+> - The home-apps repo has `plans/003-identity.md`, with Phases A to C done.
 >
 > If any differ, update the step that relies on it before starting, and say so.
 
@@ -69,7 +69,7 @@ Mirrored from home-apps `packages/identity/README.md`, and kept in step with it:
 | D5  | **Invitations live in the identity project.** The cutover copies them there with `apps = '{hot-shots}'`. The admin page in the home apps' hub replaces `docs/inviting.md`'s Table Editor steps. This project's `invitations` table and hook stay, unused, until Step 11.                                                                                                                                                                                       |
 | D6  | **Realtime gets a token this project accepts**, chosen in Step 5 by test, in this order: (a) the server signs a short-lived token (≤ 1 h, `role: authenticated`, `sub`, `aud: authenticated`) with this project's legacy JWT secret, if the hosted project still accepts tokens signed with it; (b) both projects share one imported signing key, if Supabase allows importing one; (c) ADR 0010's reserve option, polling our CDN-cached endpoint every 15 s. |
 | D7  | **Address**: `hot-shots.parametricall.dev`. `hot-shots.dev` and `www.hot-shots.dev` redirect (308) to it, path kept. The Vault's `app_url` and the Squiggle User-Agent name change with it.                                                                                                                                                                                                                                                                    |
-| D8  | **Local dev**: auth from the identity stack (home-apps `pnpm identity:start`, `http://127.0.0.1:54321`); data from this repo's stack (55321). Dev users come from home-apps' `pnpm identity:seed`. This repo's `seed-dev-users` gives them Profiles and Tipsters with the same ids.                                                                                                                                                                            |
+| D8  | **Local dev**: auth from the identity stack (home-apps `pnpm identity:start`, `http://127.0.0.1:56321`); data from this repo's stack (55321). Dev users come from home-apps' `pnpm identity:seed`. This repo's `seed-dev-users` gives them Profiles and Tipsters with the same ids.                                                                                                                                                                            |
 | D9  | **The Demo doesn't change.** It has no Supabase.                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## Steps
