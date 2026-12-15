@@ -191,7 +191,7 @@ may have signed in to the hosted identity project yet (003, Decision N).
    pooler).
 3. Save today's Leaderboard for every Season, as plan 014 did.
 4. Apply Step 6's migration to production.
-5. Run the runbook's copy against the hosted projects.
+5. Run [the runbook](../docs/identity-cutover.md)'s copy against the hosted projects.
 6. Identity project: add `https://www.hot-shots.dev/**` to the redirect URLs
    (**Authentication > URL Configuration**).
 7. **Vercel**: set `IDENTITY_SUPABASE_URL`, `IDENTITY_SUPABASE_PUBLISHABLE_KEY`, and
