@@ -48,9 +48,13 @@ export type SessionAccess = "signed-out" | "no-access" | { id: string; claims: I
  * refresh the same token at once; the project's refresh-token reuse interval covers that
  * (docs/adr/0006). The `apps` claim is written when the token is issued, so a change on the
  * admin page reaches a signed-in person at their next refresh (within the hour).
+ *
+ * `/auth/callback` passes the client that has just exchanged the sign-in code: the new session's
+ * cookies are on the response, not yet on the request, and that client remembers what it set.
  */
-export async function getSessionAccess(): Promise<SessionAccess> {
-  const supabase = getSupabaseAuthClient();
+export async function getSessionAccess(
+  supabase: ReturnType<typeof getSupabaseAuthClient> = getSupabaseAuthClient(),
+): Promise<SessionAccess> {
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data) return "signed-out";
   const parsed = IdentityClaimsSchema.safeParse(data.claims);
