@@ -29,5 +29,11 @@ Delete its row in `invitations`. This doesn't remove anyone who has already join
 
 ## Remove a person
 
-Supabase → Authentication → Users → delete. Their Profile, Tipster row and tips go with it
-(`on delete cascade`), so think twice mid-Season.
+Their account is in the Identity project and their Profile is here (`docs/adr/0012`). Deleting
+one doesn't delete the other.
+
+- To stop them signing in here: in the Identity project, delete their `hot-shots` row in
+  `app_access`, or their account (Authentication → Users) if they use no other app. Their Profile
+  and tips stay here.
+- To remove their tips too: Table Editor → `profiles` → delete their row. Their Tipster row and
+  tips go with it (`on delete cascade`), so think twice mid-Season.
