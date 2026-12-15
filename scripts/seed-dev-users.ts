@@ -15,10 +15,10 @@
  * from .env; variables already in the environment win.
  *
  * For each user it signs in to the Identity stack with the password to learn the id, then makes
- * a user with that id here (after an Invitation, which this stack's hook still asks for) so the
- * sign-up trigger makes the Profile, named after the label. Until
- * plan 018 Step 6 drops `profiles.id`'s foreign key to `auth.users`, a Profile needs that row.
- * The Tipster row comes later, when the user first opens AFL Tipping.
+ * the Profile with that id here, named after the label. A Profile that's already there keeps its
+ * name and photo, as `ensureProfile` leaves it, so a rerun changes nothing. No user is made in
+ * this stack's Auth: since plan 018 Step 6 a Profile doesn't need one. The Tipster row comes
+ * later, when the user first opens AFL Tipping.
  *
  * Refuses any Supabase URL that isn't on 127.0.0.1 or localhost: these are known passwords.
  */
@@ -103,42 +103,14 @@ async function identityId(user: DevUser): Promise<string> {
   return data.user.id;
 }
 
-async function findUserId(email: string): Promise<string | null> {
-  const PER_PAGE = 1000;
-  for (let page = 1; ; page++) {
-    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: PER_PAGE });
-    if (error) throw new Error(`listUsers failed: ${error.message}`);
-    const match = data.users.find((user) => user.email?.toLowerCase() === email);
-    if (match) return match.id;
-    if (data.users.length < PER_PAGE) return null;
-  }
-}
-
 async function seed(user: DevUser): Promise<"created" | "already there"> {
   const id = await identityId(user);
-
-  const existingId = await findUserId(user.email);
-  if (existingId === id) return "already there";
-  if (existingId) {
-    throw new Error(
-      `this stack has the address with another id (${existingId}). Delete that user in the local Studio, or run \`npx supabase db reset\`, then rerun`,
-    );
-  }
-
-  // This stack's Before User Created hook still runs until plan 018 Step 11 drops it.
-  const { error: inviteError } = await supabase
-    .from("invitations")
-    .upsert({ email: user.email }, { onConflict: "email", ignoreDuplicates: true });
-  if (inviteError) throw new Error(`invitation failed: ${inviteError.message}`);
-
-  const { error } = await supabase.auth.admin.createUser({
-    id,
-    email: user.email,
-    email_confirm: true,
-    user_metadata: { full_name: user.label },
-  });
-  if (error) throw new Error(`createUser failed: ${error.message}`);
-  return "created";
+  const { data, error } = await supabase
+    .from("profiles")
+    .upsert({ id, display_name: user.label }, { onConflict: "id", ignoreDuplicates: true })
+    .select("id");
+  if (error) throw new Error(`profile failed: ${error.message}`);
+  return data.length > 0 ? "created" : "already there";
 }
 
 async function main() {
