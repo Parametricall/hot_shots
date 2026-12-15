@@ -24,14 +24,20 @@ _Avoid_: sandbox, staging, preview (Vercel's preview deployments are something e
 The moment in that Season the Demo is showing. The Time control moves it.
 _Avoid_: simulated date, time machine
 
+**Identity project**:
+The Supabase project that holds only who may sign in: accounts, Invitations, and which sites each
+person may open. The operator's home apps share it. The site's own Supabase project keeps
+everything else.
+_Avoid_: auth project, SSO
+
 **Profile**:
-A person on the site, with the name and photo every App shows for them. A Profile isn't a
-Tipster until they open an App.
+A person on the site, with the name and photo every App shows for them. Its id is the person's id
+in the Identity project. A Profile isn't a Tipster until they open an App.
 _Avoid_: account, user, member
 
 **Invitation**:
-Permission for one email address to join the site. Nobody can sign in for the first time without
-one.
+Permission for one email address to join, kept in the Identity project, naming the sites it grants
+(this one is `hot-shots`). Nobody can sign in for the first time without one.
 _Avoid_: invite code, allowlist, whitelist
 
 ### People and the competition
