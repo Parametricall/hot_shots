@@ -1,4 +1,4 @@
-# Sign-in moves to a shared identity project, and the site to hot-shots.parametricall.dev
+# Sign-in moves to a shared identity project
 
 The operator runs a second group of apps, the home apps (a household hub with pantry, budget and
 others), and wants one account per person across both, with one page to say who may open which
@@ -12,10 +12,10 @@ rows into the identity project unchanged, so Profiles, Tipsters and Tips need no
 Profile is still created per person in this project, now on their first signed-in request rather
 than by a trigger on `auth.users`.
 
-A session cookie can only be shared between sites under one registrable domain, so the site moves
-from `hot-shots.dev` to `hot-shots.parametricall.dev`, and the home apps' hub to
-`parametricall.dev`. The cookie, `sb-parametricall-auth-token`, is set on `.parametricall.dev`:
-signing in to either site signs in to both. This site's access check is that the access token's
+The site stays at `www.hot-shots.dev` for now, and the home apps' hub moves to `parametricall.dev`.
+A session cookie can only be shared between sites under one registrable domain, so a person signs
+in once on each site, with the same account. The cookie, `sb-parametricall-auth-token`, is
+host-only here. This site's access check is that the access token's
 `apps` claim includes `hot-shots`. The identity project's Custom Access Token hook writes that
 claim from `app_access`.
 
@@ -34,17 +34,18 @@ steps in `docs/inviting.md`.
 
 Which domain:
 
-| Option                                                 | Why not                                                                                                         |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Stay on `hot-shots.dev`                                | A cookie can't span two registrable domains, so people would sign in twice. The name also has a trademark issue |
-| `parametricall.dev/afl-tipping` behind the hub's proxy | Mixes the household's installed hub with a tipping site for friends, and ties the deploys together              |
-| `hot-shots.parametricall.dev` (chosen, for now)        | One sign-in across both sites; this site keeps its own origin, hub and PWAs (`docs/adr/0003`)                   |
+| Option                                                 | Why not                                                                                                                                         |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hot-shots.parametricall.dev`                          | One sign-in across both sites, but everyone reinstalls the app, and the address would likely change again with the rename (the trademark issue) |
+| `parametricall.dev/afl-tipping` behind the hub's proxy | Mixes the household's installed hub with a tipping site for friends, and ties the deploys together                                              |
+| Stay on `hot-shots.dev` (chosen, for now)              | Nobody reinstalls, and nothing that names the address changes. The cost: people sign in twice, once here and once at the hub                    |
 
 ## Consequences
 
-- **Everyone signs in once more at the cutover**, and anyone who installed the site as an app
-  reinstalls it from the new address: an installed PWA belongs to its origin. `hot-shots.dev`
-  redirects to the new address for as long as the domain is kept.
+- **Everyone signs in once more at the cutover**: the cookie and the project behind it change.
+  The address doesn't, so installed copies keep working.
+- **Two sign-ins, one account.** Signing in at the hub doesn't sign you in here. Google remembers
+  the account, so the second is usually a click.
 - **The access token comes from another project, so this project's Realtime doesn't accept it.**
   `getRealtimeToken` hands the browser a token this project accepts instead (plan 018 Step 5),
   or live scores fall back to polling (`docs/adr/0010`'s reserve option).
@@ -52,9 +53,10 @@ Which domain:
   doesn't delete their Profile or Tips here. The old `on delete cascade` is gone with the foreign
   key, which is safer mid-Season.
 - **Local dev needs two Supabase stacks**: the identity stack from the home-apps repo
-  (`pnpm identity:start`, ports 543xx) and this one (553xx).
-- **The rename is still open** (the trademark issue). Changing the subdomain later needs a Vercel
-  domain, an entry in the identity project's redirect URLs, a redirect from the old address, and
-  the Vault's `app_url`.
+  (`pnpm identity:start`, ports 563xx) and this one (553xx).
+- **The rename is still open** (the trademark issue). Moving to a new address later needs a Vercel
+  domain, an entry in the identity project's redirect URLs, a redirect from the old address, the
+  Vault's `app_url` and the Squiggle User-Agent. A subdomain of `parametricall.dev` would also
+  bring the shared sign-in: set `AUTH_COOKIE_DOMAIN=.parametricall.dev`.
 - Partly supersedes `docs/adr/0006`: where users and Invitations live, the cookie's name and
   domain. Its sign-in methods, the server-set cookies and the Before User Created hook stand.

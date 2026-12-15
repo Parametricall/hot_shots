@@ -1,4 +1,4 @@
-# Plan 018: Sign in through the shared identity project, at hot-shots.parametricall.dev
+# Plan 018: Sign in through the shared identity project
 
 > **Executor instructions**: Follow this plan step by step. Run every
 > verification command and confirm the expected result before moving to the
@@ -18,7 +18,7 @@
 >   `create_profile_after_sign_up` trigger and `hook_before_user_created` exist
 >   (migration `20261021000000`).
 > - `readRealtimeToken` hands the browser the session's own access token.
-> - The home-apps repo has `plans/003-identity.md`, with Phases A to C done.
+> - The home-apps repo has `plans/003-identity.md`, with Phases A to D done.
 >
 > If any differ, update the step that relies on it before starting, and say so.
 
@@ -30,7 +30,8 @@
 - **Risk**: HIGH.
   - Step 9 copies every person's account into another project. A wrong copy would mean
     a second, empty Profile.
-  - The new domain means everyone signs in again and reinstalls the app.
+  - Everyone signs in once more at the cutover. The address stays, so installed copies
+    keep working.
   - Steps 1–8 are ordinary code behind a branch.
 - **Depends on**: home-apps plan 003, Phases A (the identity schema and local stack) and
   B (the hosted identity project, still empty).
@@ -51,7 +52,7 @@ Mirrored from home-apps `packages/identity/README.md`, and kept in step with it:
 
 - The session cookie is `sb-parametricall-auth-token`. In production it's set on
   `.parametricall.dev` when the request's host is under it (`AUTH_COOKIE_DOMAIN`),
-  host-only otherwise.
+  host-only otherwise. This site's host, `www.hot-shots.dev`, isn't under it (D7).
 - The access token's claims: `sub` (the person's id, which is the Profile id), `email`,
   `user_metadata` (`full_name`, `name`, `avatar_url`, `picture` from Google), and
   `apps: string[]`.
@@ -68,7 +69,7 @@ Mirrored from home-apps `packages/identity/README.md`, and kept in step with it:
 | D4  | **`profiles.id` loses its foreign key to `auth.users`.** This project's `auth.users` stops changing at the cutover, and the old cascade would let a stray delete there wipe Tips.                                                                                                                                                                                                                                                                              |
 | D5  | **Invitations live in the identity project.** The cutover copies them there with `apps = '{hot-shots}'`. The admin page in the home apps' hub replaces `docs/inviting.md`'s Table Editor steps. This project's `invitations` table and hook stay, unused, until Step 11.                                                                                                                                                                                       |
 | D6  | **Realtime gets a token this project accepts**, chosen in Step 5 by test, in this order: (a) the server signs a short-lived token (≤ 1 h, `role: authenticated`, `sub`, `aud: authenticated`) with this project's legacy JWT secret, if the hosted project still accepts tokens signed with it; (b) both projects share one imported signing key, if Supabase allows importing one; (c) ADR 0010's reserve option, polling our CDN-cached endpoint every 15 s. |
-| D7  | **Address**: `hot-shots.parametricall.dev`. `hot-shots.dev` and `www.hot-shots.dev` redirect (308) to it, path kept. The Vault's `app_url` and the Squiggle User-Agent name change with it.                                                                                                                                                                                                                                                                    |
+| D7  | **Address: stays `www.hot-shots.dev`, for now** (the rename is still open). A cookie can't span two registrable domains, so a sign-in here doesn't carry to the hub at `parametricall.dev`: a person signs in once on each site, with the same account. Don't set `AUTH_COOKIE_DOMAIN` here; the cookie is host-only. The Vault's `app_url` and the Squiggle User-Agent don't change.                                                                          |
 | D8  | **Local dev**: auth from the identity stack (home-apps `pnpm identity:start`, `http://127.0.0.1:56321`); data from this repo's stack (55321). Dev users come from home-apps' `pnpm identity:seed`. This repo's `seed-dev-users` gives them Profiles and Tipsters with the same ids.                                                                                                                                                                            |
 | D9  | **The Demo doesn't change.** It has no Supabase.                                                                                                                                                                                                                                                                                                                                                                                                               |
 
@@ -91,7 +92,9 @@ _Verify: `npm run test:ci`, `npm run check`._
 - `src/lib/supabase.ts`: `getSupabaseAuthClient` reads `IDENTITY_SUPABASE_URL` and
   `IDENTITY_SUPABASE_PUBLISHABLE_KEY`.
 - The cookie becomes `sb-parametricall-auth-token`, with the domain from
-  `AUTH_COOKIE_DOMAIN` when the request's host is under it (D7).
+  `AUTH_COOKIE_DOMAIN` when the request's host is under it. Production leaves it unset
+  (D7), but keep the check: a rename to a `parametricall.dev` subdomain would only need
+  the variable.
 - Update the comment, explaining why the cookie name is fixed.
 - `.env.example` and `docs/` gain the new variables, with local values.
 - The Storybook and test mocks follow.
@@ -170,12 +173,10 @@ _Verify: `supabase db reset` applies; tests pass._
 _Verify: after the rehearsal, both users exist in the identity stack with the same ids,
 each has `hot-shots` in `app_access`, and one signs in and sees their old Tips._
 
-**Step 8: the domain in code.**
+**Step 8: inviting.**
 
-- The Squiggle User-Agent name moves to the new address. Update the constant and its
-  three tests.
-- `docs/squiggle-sync.md`'s `app_url` example and ADR 0003's first line point to
-  `hot-shots.parametricall.dev`.
+- The address doesn't change (D7), so the Squiggle User-Agent, `docs/squiggle-sync.md`
+  and ADR 0003 stay as they are.
 - `docs/inviting.md` points to the hub's admin page (home-apps plan 003, Phase C). Until
   that page exists, it gives the SQL for the identity project.
 
@@ -184,21 +185,17 @@ _Verify: `npm run check`, `npm run test:ci`, `npm run build`._
 **Step 9: OPERATOR, the cutover.** Off-season, before home-apps plan 003 Phase E. Nobody
 may have signed in to the hosted identity project yet (003, Decision N).
 
-1. Tell the Tipsters: a new address, sign in once more, reinstall the app.
+1. Tell the Tipsters: sign in once more, with the same Google account or email. The
+   address and the installed app don't change.
 2. Take a backup of this project (the commands in the operator's earlier backup, session
    pooler).
 3. Save today's Leaderboard for every Season, as plan 014 did.
 4. Apply Step 6's migration to production.
 5. Run the runbook's copy against the hosted projects.
-6. **Vercel**: add the domain `hot-shots.parametricall.dev`, plus the GoDaddy CNAME it
-   shows. Set the new env vars, `AUTH_COOKIE_DOMAIN=.parametricall.dev` (Production
-   only), and `REALTIME_JWT_SECRET` if Step 5 chose (a). Deploy.
-7. Make `hot-shots.dev` and `www.hot-shots.dev` redirect to the new address (Vercel >
-   Domains > Redirect).
-8. Vault: `select vault.update_secret(<id>, 'https://hot-shots.parametricall.dev')` for
-   `app_url`.
-9. Identity project: confirm `https://hot-shots.parametricall.dev/**` is in the redirect
-   URLs.
+6. Identity project: add `https://www.hot-shots.dev/**` to the redirect URLs
+   (**Authentication > URL Configuration**).
+7. **Vercel**: set `IDENTITY_SUPABASE_URL`, `IDENTITY_SUPABASE_PUBLISHABLE_KEY`, and
+   `REALTIME_JWT_SECRET` if Step 5 chose (a). Not `AUTH_COOKIE_DOMAIN` (D7). Deploy.
 
 _Verify:
 
@@ -206,15 +203,14 @@ _Verify:
 - someone else signs in with an emailed code
 - the Leaderboard matches what you saved for every Season
 - the live channel joins (or polling works)
-- a cron run reaches the new `app_url`
-- the old address redirects
-- an installed copy from the new address opens_
+- an installed copy opens and signs in_
 
-**Step 10: OPERATOR, check the shared sign-in** (after home-apps 003 Phase E).
+**Step 10: OPERATOR, check the shared account** (after home-apps 003 Phase E).
 
-- Sign in at `hot-shots.parametricall.dev`, then open `parametricall.dev`: you're signed
-  in.
-- A friend with only `hot-shots` sees only the Hot Shots tile in the hub.
+- Sign in at `parametricall.dev` and at `www.hot-shots.dev` with the same Google account:
+  both sign in, one account (two sign-ins, D7).
+- A friend with only `hot-shots` sees only the Hot Shots tile in the hub, and its link
+  opens `www.hot-shots.dev`.
 
 **Step 11: cleanup, two weeks after Step 9.**
 
