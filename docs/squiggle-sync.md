@@ -42,6 +42,7 @@ so a sync can't put an older score over a live one.
 | Supabase Vault              | `app_url`                | `https://www.hot-shots.dev`: where the cron jobs post. No trailing slash                                                   |
 | Supabase Vault              | `squiggle_sync_secret`   | The same value as `SQUIGGLE_SYNC_SECRET`. If the two differ, every call gets `401` and nothing syncs                       |
 | Vercel (build time), `.env` | `VITE_LIVE_SCORES`       | Empty or `realtime`: live scores over Supabase Realtime. `relay`: the old per-tab proxy, until plan 015 Step 13 deletes it |
+| Vercel (Production), `.env` | `REALTIME_JWT_SECRET`    | Legacy JWT secret (**Project Settings > JWT Keys**). Signs browsers' Realtime tokens (plan 018, D6). Server-only           |
 
 Until both Vault secrets exist the cron jobs do nothing, so a local or new database is safe. Set
 them in the Supabase SQL editor, once per environment:
@@ -169,14 +170,21 @@ that looks stale: fix the schedule instead, or Squiggle sees extra traffic. The 
 
 - **Live scores locally.** `.env.local` (pulled by the Vercel CLI) points `VITE_SUPABASE_URL` at
   the hosted project, and overrides `.env`, so `npm run dev` makes the browser join hosted
-  Realtime. To test against the local stack:
+  Realtime. To test against the local stack, with the local `JWT_SECRET` from
+  `npx supabase status -o env` (the server signs the browser's Realtime token with it):
 
   ```bash
-  VITE_SUPABASE_URL=http://127.0.0.1:55321 npm run dev
+  VITE_SUPABASE_URL=http://127.0.0.1:55321 REALTIME_JWT_SECRET=<local JWT_SECRET> npm run dev
   ```
 
   Then change a Game's live fields by hand in the local `afl_games`: a signed-in tab gets the
   update, and a signed-out tab gets nothing. Make a test user with `npm run seed:dev-users`.
+
+- **Does a project's Realtime accept the server's token?** `npx tsx scripts/realtime-token-check.ts`
+  signs one from `REALTIME_JWT_SECRET` and joins `afl:live-games` on `SUPABASE_URL` with
+  `SUPABASE_PUBLISHABLE_KEY` (environment first, then `.env`). It prints the host and SUBSCRIBED,
+  or the error. Locally it proves little about production: every local stack, this one and the
+  Identity stack alike, has the CLI's same default secret and signing key.
 
 - **Cron jobs locally** do nothing, because the Vault secrets aren't set. Run
   `npm run sync:squiggle` instead, with `SQUIGGLE_CONTACT_EMAIL` in `.env`.
