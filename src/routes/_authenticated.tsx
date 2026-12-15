@@ -1,14 +1,11 @@
 // src/routes/_authenticated.tsx
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { getSessionUserId } from "~/features/auth/api/session";
+import { readAuthState } from "~/features/auth/api/session";
 import { currentUserQueryKey, currentUserQueryOptions } from "~/features/auth/queries";
 import { IS_DEMO } from "~/lib/demo";
 
-const getAuthState = createServerFn({ method: "GET" }).handler(async () => {
-  const userId = await getSessionUserId();
-  return { userId };
-});
+const getAuthState = createServerFn({ method: "GET" }).handler(() => readAuthState());
 
 /** How long a navigation in the browser trusts the last session check before asking again. */
 const SESSION_RECHECK_MS = 60 * 1000;
@@ -24,7 +21,9 @@ export const Route = createFileRoute("/_authenticated")({
    * for no client JS. In the browser, a Profile already in the cache means the session was
    * checked when the site loaded: the navigation goes ahead at once, and the session is checked
    * again in the background, at most once a minute, sending a Tipster whose session has ended to
-   * sign in. The guard is only for the Tipster's sake: every server function checks the session
+   * sign in, and one whose access was taken away to /no-access. Someone signed in whose token
+   * doesn't list this site goes to /no-access, not /sign-in (plan 018). The server's check also
+   * makes a missing Profile (`readAuthState`). The guard is only for the Tipster's sake: every server function checks the session
    * itself before it reads a row (`ensureTipster`), so a page shown on a stale check gets no data.
    */
   beforeLoad: async ({ location, context: { queryClient }, navigate, preload }) => {
@@ -43,9 +42,10 @@ export const Route = createFileRoute("/_authenticated")({
       if (!preload && Date.now() - lastSessionCheckAt > SESSION_RECHECK_MS) {
         lastSessionCheckAt = Date.now();
         void getAuthState()
-          .then(({ userId }) => {
-            if (userId) return;
+          .then((state) => {
+            if (state.status === "signed-in") return;
             queryClient.removeQueries({ queryKey: currentUserQueryKey });
+            if (state.status === "no-access") return navigate({ to: "/no-access" });
             return navigate({ to: "/sign-in", search: { redirect_url: location.href } });
           })
           .catch(() => {
@@ -55,14 +55,15 @@ export const Route = createFileRoute("/_authenticated")({
       return { userId: cachedProfile.id };
     }
 
-    const { userId } = await getAuthState();
+    const state = await getAuthState();
     lastSessionCheckAt = Date.now();
-    if (!userId) {
+    if (state.status === "no-access") throw redirect({ to: "/no-access" });
+    if (state.status === "signed-out") {
       throw redirect({ to: "/sign-in", search: { redirect_url: location.href } });
     }
     // The header shows the Profile, so load it now rather than flash an empty header.
     await queryClient.ensureQueryData(currentUserQueryOptions);
-    return { userId };
+    return { userId: state.userId };
   },
   component: Outlet,
 });
