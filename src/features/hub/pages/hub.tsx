@@ -1,4 +1,5 @@
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { InstallOfferBanner } from "~/components/install-banner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "~/components/ui/card";
 import { Switch } from "~/components/ui/switch";
 import { APPS, type AppId } from "~/features/hub/apps";
@@ -21,6 +22,7 @@ export function HubPage() {
       data-app-ready
     >
       <h1 className="text-3xl font-bold">Hot Shots</h1>
+      <InstallOfferBanner name="Hot Shots" className="w-full max-w-sm" />
       <div className="grid w-full max-w-sm gap-4">
         {APPS.map((app) => (
           <Card key={app.id} className="transition-colors hover:border-primary/50">
