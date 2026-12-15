@@ -11,6 +11,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { Toaster } from "~/components/ui/sonner";
 import { getRequestTimeZone } from "~/lib/request-time-zone";
 import { TimeZoneProvider } from "~/lib/use-time-zone";
+import { listenForInstallPrompt } from "~/lib/use-install-offer";
 
 const TanStackRouterDevtools =
   process.env.NODE_ENV === "production"
@@ -29,6 +30,10 @@ const ReactQueryDevtools =
           default: res.ReactQueryDevtools,
         })),
       );
+
+// Here, as the root loads, not in an effect or a code-split page: the browser can offer its
+// install prompt before React hydrates, and offers it only once.
+listenForInstallPrompt();
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;

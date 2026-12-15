@@ -4,6 +4,7 @@ import {
   DesktopTippingFrame,
   MobileTippingFrame,
 } from "~/features/afl-tipping/components/tipping-frames";
+import { InstallOfferBanner } from "~/components/install-banner";
 import { useIsMobile } from "~/lib/use-is-mobile";
 
 // The Demo's Time control. The condition is written out, not IS_DEMO: a constant imported from
@@ -42,9 +43,13 @@ function AflTippingLayout() {
     </Suspense>
   );
 
+  // Offers this App's PWA: the manifest above is the one this page links.
+  const installBanner = <InstallOfferBanner name="AFL Tips" className="mb-2" />;
+
   if (isMobile) {
     return (
       <MobileTippingFrame bottomExtra={DemoTimeControl ? "7rem" : undefined}>
+        {installBanner}
         <Outlet />
         {timeControl}
       </MobileTippingFrame>
@@ -53,6 +58,7 @@ function AflTippingLayout() {
 
   return (
     <DesktopTippingFrame className={frameClassName}>
+      {installBanner}
       <Outlet />
       {timeControl}
     </DesktopTippingFrame>
