@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import * as z from "zod";
+import { ensureProfile } from "~/features/auth/api/profile";
 import { getSupabaseAuthClient, getSupabaseServerClient } from "~/lib/supabase";
 
 const DEFAULT_REDIRECT = "/afl-tipping";
@@ -16,18 +17,77 @@ export function safeRedirectPath(value: unknown): string {
   return value;
 }
 
+/** This site's id in the Identity project's `apps` claim (docs/adr/0012). */
+export const SITE_ID = "hot-shots";
+
 /**
- * The signed-in Profile's id, or null. `getClaims()` reads the session from the cookies, which
- * refreshes an expired access token through the refresh token and writes the new pair back
- * through the cookie `setAll`, so this one call also keeps the session alive. The token is
- * verified locally against the project's signing key. Parallel calls may refresh the same token
- * at once; the project's refresh-token reuse interval covers that (docs/adr/0006).
+ * The parts of the Identity project's access token this site reads (plan 018's contract). An
+ * `apps` that isn't a list of strings counts as no sites, so a malformed token gets no access
+ * rather than an error.
  */
-export async function getSessionUserId(): Promise<string | null> {
+const IdentityClaimsSchema = z.object({
+  sub: z.string().min(1),
+  email: z.string().optional().catch(undefined),
+  user_metadata: z.record(z.string(), z.unknown()).optional().catch(undefined),
+  apps: z.array(z.string()).catch([]),
+});
+
+export type IdentityClaims = z.infer<typeof IdentityClaimsSchema>;
+
+/**
+ * Who this request is: nobody (`signed-out`), someone the Identity project knows whose token
+ * doesn't list this site (`no-access`), or a person who may use it.
+ */
+export type SessionAccess = "signed-out" | "no-access" | { id: string; claims: IdentityClaims };
+
+/**
+ * The session's access, from the Identity project's token. `getClaims()` reads the session from
+ * the cookies, which refreshes an expired access token through the refresh token and writes the
+ * new pair back through the cookie `setAll`, so this one call also keeps the session alive. The
+ * token is verified locally against the Identity project's signing key. Parallel calls may
+ * refresh the same token at once; the project's refresh-token reuse interval covers that
+ * (docs/adr/0006). The `apps` claim is written when the token is issued, so a change on the
+ * admin page reaches a signed-in person at their next refresh (within the hour).
+ */
+export async function getSessionAccess(): Promise<SessionAccess> {
   const supabase = getSupabaseAuthClient();
   const { data, error } = await supabase.auth.getClaims();
-  if (error || !data?.claims.sub) return null;
-  return data.claims.sub;
+  if (error || !data) return "signed-out";
+  const parsed = IdentityClaimsSchema.safeParse(data.claims);
+  if (!parsed.success) return "signed-out";
+  if (!parsed.data.apps.includes(SITE_ID)) return "no-access";
+  return { id: parsed.data.sub, claims: parsed.data };
+}
+
+/**
+ * The signed-in Profile's id, or null when nobody is signed in or their token doesn't list this
+ * site. Every server function's session check goes through here.
+ */
+export async function getSessionUserId(): Promise<string | null> {
+  const access = await getSessionAccess();
+  return typeof access === "string" ? null : access.id;
+}
+
+/** What the `_authenticated` guard needs to know about this request. */
+export type AuthState =
+  | { status: "signed-out" }
+  | { status: "no-access" }
+  | { status: "signed-in"; userId: string };
+
+/**
+ * The guard's check, run on the server: the session's access, and for a person who may use the
+ * site, their Profile made if it's missing (plan 018, D3). It runs before any App code reads
+ * `profiles`, because every route that does sits under the guard. A failed insert is logged, not
+ * thrown: the person still gets in, and the next check tries again.
+ */
+export async function readAuthState(): Promise<AuthState> {
+  const access = await getSessionAccess();
+  if (access === "signed-out" || access === "no-access") return { status: access };
+  const profile = await ensureProfile(access.claims);
+  if (!profile.ok) {
+    console.error("[ensureProfile] failed", { reason: profile.reason, detail: profile.detail });
+  }
+  return { status: "signed-in", userId: access.id };
 }
 
 export type CurrentUserDto = { id: string; displayName: string; imageUrl: string | null };
