@@ -8,8 +8,9 @@ import { getRealtimeToken, type RealtimeTokenResult } from "~/features/auth/api/
  * Live Game updates in the browser, from Supabase Realtime (plan 015, D4 and D5). The live ingest
  * writes each change to `afl_games`; a trigger broadcasts it on the private channel
  * `afl:live-games`; this service listens. Only signed-in people may join, so it needs the
- * session's short-lived access token from `getRealtimeToken`. The browser never imports
- * supabase-js or auth-js: it holds the token the server gave it, nothing more.
+ * short-lived token (an hour at most) the server signs for this project's Realtime, from
+ * `getRealtimeToken`. The browser never imports supabase-js or auth-js: it holds the token the
+ * server gave it, nothing more.
  *
  * Lifecycle, driven by the subscriber count:
  * - First subscriber: fetch a token (none means signed out: join nothing and stay quiet), set it

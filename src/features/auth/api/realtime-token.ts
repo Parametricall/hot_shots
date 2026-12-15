@@ -1,41 +1,55 @@
-import { createServerFn } from "@tanstack/react-start";
-import { getSupabaseAuthClient } from "~/lib/supabase";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
+import { signRealtimeJwt } from "~/features/auth/api/realtime-jwt";
+import { getSessionUserId } from "~/features/auth/api/session";
 
 /**
  * What the browser needs to join the private Realtime channel (plan 015, D5). `expiresAt` is
- * epoch milliseconds. `publishableKey` is public by design (it is the `apikey` the Realtime
- * socket sends); the server reads it from `SUPABASE_PUBLISHABLE_KEY`, so the browser needs no
- * extra `VITE_` variable. The refresh token never leaves the server's cookies.
+ * epoch milliseconds, the token's `exp`. `publishableKey` is public by design (it is the `apikey`
+ * the Realtime socket sends); the server reads it from `SUPABASE_PUBLISHABLE_KEY`, so the browser
+ * needs no extra `VITE_` variable. The session's own tokens never leave the server's cookies.
  */
 export type RealtimeTokenResult =
   | { ok: true; accessToken: string; expiresAt: number; publishableKey: string }
   | { ok: false; reason: "unauthenticated" | "not-configured" };
 
 /**
- * The signed-in session's access token. `getClaims()` verifies the token and, if it has
- * expired, refreshes it and writes the new pair back to the cookies (as `getSessionUserId`
- * does); `getSession()` then reads the access token from that refreshed session.
+ * `createServerOnlyFn` keeps `node:crypto` out of the browser bundle: this module is imported
+ * there too, for `getRealtimeToken`'s client stub.
+ */
+const signForRealtime = createServerOnlyFn((sub: string, secret: string) =>
+  signRealtimeJwt({ sub, secret }),
+);
+
+/**
+ * A token this data project's Realtime accepts, for a person who may use the site (plan 018, D6
+ * option (a); docs/adr/0012). Sign-in comes from the Identity project, so the session's access
+ * token is signed with that project's key, which this project's Realtime can't verify. Instead
+ * the server signs a token of its own, an hour at most, with this project's legacy JWT secret
+ * (`REALTIME_JWT_SECRET`, server-only), `sub` the person's id (`signRealtimeJwt`).
+ *
+ * The check comes first: `getSessionUserId` verifies the Identity token (refreshing it through
+ * the cookies if it has expired) and needs `hot-shots` in its `apps`, so someone signed in
+ * without access gets `unauthenticated`, as someone signed out does, and the browser stops
+ * asking. A signed token outlives a revoked access by at most its hour: the browser asks again
+ * before `exp`, and that answer is `unauthenticated`.
+ *
+ * `not-configured` when the secret or the publishable key is missing: the browser retries later
+ * rather than giving up.
+ *
+ * Provisional until plan 018 Step 5's hosted check (`scripts/realtime-token-check.ts`) shows the
+ * hosted project still accepts its legacy secret. If it doesn't, D6's option (b) or (c) replaces
+ * this.
  */
 export async function readRealtimeToken(): Promise<RealtimeTokenResult> {
-  const supabase = getSupabaseAuthClient();
-  const { data: claims, error } = await supabase.auth.getClaims();
-  if (error || !claims?.claims.sub) return { ok: false, reason: "unauthenticated" };
+  const userId = await getSessionUserId();
+  if (!userId) return { ok: false, reason: "unauthenticated" };
 
-  const { data } = await supabase.auth.getSession();
-  const session = data.session;
-  if (!session?.access_token || !session.expires_at) {
-    return { ok: false, reason: "unauthenticated" };
-  }
-
+  const secret = process.env.REALTIME_JWT_SECRET;
   const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!publishableKey) return { ok: false, reason: "not-configured" };
+  if (!secret || !publishableKey) return { ok: false, reason: "not-configured" };
 
-  return {
-    ok: true,
-    accessToken: session.access_token,
-    expiresAt: session.expires_at * 1000,
-    publishableKey,
-  };
+  const { token, claims } = signForRealtime(userId, secret);
+  return { ok: true, accessToken: token, expiresAt: claims.exp * 1000, publishableKey };
 }
 
 export const getRealtimeToken = createServerFn({ method: "GET" }).handler(
