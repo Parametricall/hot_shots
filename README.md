@@ -33,7 +33,10 @@ All decisions are recorded in [`docs/adr/`](docs/adr/), and the project's vocabu
 ## Running it locally
 
 You need Node 24 and a [Supabase](https://supabase.com) project (or run Supabase locally with
-`npx supabase start`).
+`npx supabase start`). Sign-in comes from a second Supabase project, the Identity project, shared
+with the operator's home apps ([ADR 0012](docs/adr/0012-sign-in-moves-to-a-shared-identity-project.md)).
+Locally that's the home-apps repo's stack: `pnpm identity:start` and `pnpm identity:seed` there,
+then `npm run seed:dev-users` here.
 
 ```sh
 npm ci

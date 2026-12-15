@@ -1,17 +1,24 @@
 /**
- * Creates the dev users behind /sign-in's quick-login buttons in the LOCAL Supabase, or resets
- * their passwords if they exist. Run it after `npx supabase db reset`, which deletes every user
- * (there is no seed.sql). Safe to re-run.
+ * Gives /sign-in's quick-login users their Profiles in this repo's LOCAL Supabase, with the ids
+ * they have in the local Identity project (plan 018, D8). Safe to re-run.
+ *
+ * The users themselves, their passwords and their sites come from the Identity project's local
+ * stack: in the home-apps repo, `pnpm identity:start` then `pnpm identity:seed` (every user's
+ * password is `dev-password`). Run this after that, and after `npx supabase db reset` here, which
+ * deletes every Profile (there is no seed.sql).
  *
  * Usage:
  *   npm run seed:dev-users
  *
- * Reads VITE_DEV_USER_<n>_LABEL / _EMAIL / _PASSWORD (n = 1..10), SUPABASE_URL (or
- * VITE_SUPABASE_URL) and SUPABASE_SECRET_KEY from .env; variables already in the environment win.
+ * Reads VITE_DEV_USER_<n>_LABEL / _EMAIL / _PASSWORD (n = 1..10), IDENTITY_SUPABASE_URL,
+ * IDENTITY_SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SECRET_KEY
+ * from .env; variables already in the environment win.
  *
- * Each email gets an Invitation first, because the before-user-created hook turns away any
- * address without one. The Profile comes from the sign-up trigger, named after the label. The
- * Tipster row comes later, when the user first opens AFL Tipping.
+ * For each user it signs in to the Identity stack with the password to learn the id, then makes
+ * a user with that id here (after an Invitation, which this stack's hook still asks for) so the
+ * sign-up trigger makes the Profile, named after the label. Until
+ * plan 018 Step 6 drops `profiles.id`'s foreign key to `auth.users`, a Profile needs that row.
+ * The Tipster row comes later, when the user first opens AFL Tipping.
  *
  * Refuses any Supabase URL that isn't on 127.0.0.1 or localhost: these are known passwords.
  */
@@ -43,15 +50,23 @@ try {
 
 const supabaseUrl = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+const identityUrl = process.env.IDENTITY_SUPABASE_URL;
+const identityKey = process.env.IDENTITY_SUPABASE_PUBLISHABLE_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
   console.error("Missing SUPABASE_URL (or VITE_SUPABASE_URL) or SUPABASE_SECRET_KEY");
   process.exit(1);
 }
-
-if (!LOCAL_HOSTS.has(new URL(supabaseUrl).hostname)) {
-  console.error(`Refusing to seed dev users into ${supabaseUrl}: only a local Supabase is allowed`);
+if (!identityUrl || !identityKey) {
+  console.error("Missing IDENTITY_SUPABASE_URL or IDENTITY_SUPABASE_PUBLISHABLE_KEY");
   process.exit(1);
+}
+
+for (const url of [supabaseUrl, identityUrl]) {
+  if (!LOCAL_HOSTS.has(new URL(url).hostname)) {
+    console.error(`Refusing to seed dev users with ${url}: only a local Supabase is allowed`);
+    process.exit(1);
+  }
 }
 
 type DevUser = { label: string; email: string; password: string };
@@ -69,9 +84,24 @@ function readDevUsers(): DevUser[] {
   return users;
 }
 
-const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
+const supabase = createClient(supabaseUrl, supabaseKey, noSession);
+const identity = createClient(identityUrl, identityKey, noSession);
+
+/** The user's id in the Identity stack, learned by signing in with their dev password. */
+async function identityId(user: DevUser): Promise<string> {
+  const { data, error } = await identity.auth.signInWithPassword({
+    email: user.email,
+    password: user.password,
+  });
+  if (error || !data.user) {
+    throw new Error(
+      `can't sign in to the Identity stack (${error?.message ?? "no user"}): run \`pnpm identity:seed\` in home-apps`,
+    );
+  }
+  await identity.auth.signOut({ scope: "local" });
+  return data.user.id;
+}
 
 async function findUserId(email: string): Promise<string | null> {
   const PER_PAGE = 1000;
@@ -84,25 +114,26 @@ async function findUserId(email: string): Promise<string | null> {
   }
 }
 
-async function seed(user: DevUser): Promise<"created" | "password reset"> {
+async function seed(user: DevUser): Promise<"created" | "already there"> {
+  const id = await identityId(user);
+
+  const existingId = await findUserId(user.email);
+  if (existingId === id) return "already there";
+  if (existingId) {
+    throw new Error(
+      `this stack has the address with another id (${existingId}). Delete that user in the local Studio, or run \`npx supabase db reset\`, then rerun`,
+    );
+  }
+
+  // This stack's Before User Created hook still runs until plan 018 Step 11 drops it.
   const { error: inviteError } = await supabase
     .from("invitations")
     .upsert({ email: user.email }, { onConflict: "email", ignoreDuplicates: true });
   if (inviteError) throw new Error(`invitation failed: ${inviteError.message}`);
 
-  const existingId = await findUserId(user.email);
-  if (existingId) {
-    const { error } = await supabase.auth.admin.updateUserById(existingId, {
-      password: user.password,
-      email_confirm: true,
-    });
-    if (error) throw new Error(`password reset failed: ${error.message}`);
-    return "password reset";
-  }
-
   const { error } = await supabase.auth.admin.createUser({
+    id,
     email: user.email,
-    password: user.password,
     email_confirm: true,
     user_metadata: { full_name: user.label },
   });
