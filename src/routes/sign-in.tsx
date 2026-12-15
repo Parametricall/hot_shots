@@ -5,9 +5,12 @@ import { SignInPage } from "~/features/auth/pages/sign-in";
 import { safeRedirectPath } from "~/features/auth/api/session";
 import { IS_DEMO } from "~/lib/demo";
 
-/** The host Google names on its consent screen, so the page can explain it. */
+/**
+ * The host Google names on its consent screen, so the page can explain it: the Identity project's,
+ * since Google signs in to that project, not to this site's data project.
+ */
 const getSupabaseHost = createServerFn({ method: "GET" }).handler(async () => {
-  const url = process.env.SUPABASE_URL ?? import.meta.env.VITE_SUPABASE_URL;
+  const url = process.env.IDENTITY_SUPABASE_URL;
   try {
     return url ? new URL(url).host : null;
   } catch {
