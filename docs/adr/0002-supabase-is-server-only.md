@@ -26,7 +26,8 @@ Supabase REST API, skipping every check in the server functions.
 - `invitations` has one policy, a `select` for `supabase_auth_admin`, the role Supabase Auth runs
   the Before User Created hook as, so the hook can check an address (`docs/adr/0006`). `anon` and
   `authenticated` still get nothing.
-- The browser holds the session's access token only to join Realtime (`getRealtimeToken`). A
+- The browser holds a short-lived token only to join Realtime (`getRealtimeToken`, signed by the
+  server since `docs/adr/0012`). A
   browser Supabase client for anything more would mean revisiting `docs/adr/0006` too, which keeps
   the session in cookies only the server touches.
 - `realtime.messages` has one policy, a `select` for `authenticated` on the topic

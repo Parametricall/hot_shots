@@ -159,7 +159,7 @@ Status: deployed and migration applied 2026-10-15. See `docs/adr/0002-supabase-i
       returns `true`
 - [ ] SQL Editor: `select policyname from pg_policies where tablename = 'afl_tipping'` returns no
       rows. A policy made in the dashboard would still let signed-in Tipsters reach the table
-      from the browser with the access token `getRealtimeToken` gives them
+      from the browser with the token `getRealtimeToken` gives them
 
 ## Supabase Auth
 

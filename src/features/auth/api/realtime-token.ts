@@ -36,9 +36,9 @@ const signForRealtime = createServerOnlyFn((sub: string, secret: string) =>
  * `not-configured` when the secret or the publishable key is missing: the browser retries later
  * rather than giving up.
  *
- * Provisional until plan 018 Step 5's hosted check (`scripts/realtime-token-check.ts`) shows the
- * hosted project still accepts its legacy secret. If it doesn't, D6's option (b) or (c) replaces
- * this.
+ * Plan 018 Step 5 checked the hosted project on 2026-12-15 (`scripts/realtime-token-check.ts`):
+ * it accepts a token signed with its legacy secret and refuses one signed with any other. If
+ * Supabase ever retires the legacy secret, D6's option (b) or (c) replaces this.
  */
 export async function readRealtimeToken(): Promise<RealtimeTokenResult> {
   const userId = await getSessionUserId();

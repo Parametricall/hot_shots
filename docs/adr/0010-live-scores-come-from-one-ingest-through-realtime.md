@@ -20,8 +20,10 @@ Squiggle sends a `game` event with each live Game's state, so the gap of up to a
 runs loses nothing. `runLiveIngest({ signal, deadline })` imports nothing from Vercel, so it can
 run on another host without a rewrite.
 
-Only signed-in people can receive. A server function, `getRealtimeToken`, hands the browser the
-session's short-lived access token and the publishable key, never the refresh token. The policy on
+Only signed-in people can receive. A server function, `getRealtimeToken`, hands the browser a
+token for the signed-in person that the server signs with this project's legacy JWT secret, good
+for at most an hour, and the publishable key, never the refresh token. (Until sign-in moved to the
+Identity project, `docs/adr/0012`, it handed over the session's own access token.) The policy on
 `realtime.messages` lets `authenticated` select on topic `afl:live-games` and nothing else. There
 is no insert policy, so no browser can send. The browser still never reads a table
 (`docs/adr/0002`).
