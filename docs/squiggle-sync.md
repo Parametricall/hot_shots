@@ -133,6 +133,25 @@ A third job, `prune-squiggle-job-history`, runs weekly (Tuesday 17:00 UTC). It d
 `cron.job_run_details` rows older than 7 days and `squiggle_sync_runs` rows older than 90 days, so
 neither grows for ever on the free database. Look further back than that and the rows are gone.
 
+### After a quiet spell, open the app before the first bounce
+
+Realtime keeps private-channel messages in `realtime.messages`, one partition per day, and makes
+partitions only while a browser is connected
+([Supabase](https://supabase.com/docs/guides/troubleshooting/realtime-warn-sending-broadcast-message)).
+After a few days with nobody on the site, today's is missing: the ingest's broadcasts fail
+(`WarnSendingBroadcastMessage` in the Postgres logs), and a join can fail with `MissingPartition`
+until the next one makes them again. So after a break, Opening Round above all, open the app once
+before the first Game. To check, in the SQL Editor (today's date should be listed):
+
+```sql
+select c.relname
+from pg_inherits i
+join pg_class c on c.oid = i.inhrelid
+where i.inhparent = 'realtime.messages'::regclass
+order by 1 desc
+limit 3;
+```
+
 ## Pause and resume
 
 Pause both jobs, for example if Squiggle asks us to stop:
