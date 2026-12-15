@@ -67,12 +67,12 @@ export const TOPICS: readonly Topic[] = [
     id: "sign-in",
     title: "Signing in",
     intro:
-      "Supabase Auth with Google or an emailed one-time code, and no passwords. Every step runs on the server, which sets the session cookie itself. JavaScript in the page can't read that cookie.",
+      "Supabase Auth with Google or an emailed one-time code, and no passwords. Accounts live in a separate identity project, shared with the operator's home apps. Every step runs on the server, which sets the session cookie itself. JavaScript in the page can't read that cookie.",
     steps: [
-      "Invite-only. A hook refuses any email address with no Invitation, before Supabase creates an account.",
+      "Invite-only. A hook in the identity project refuses any email address with no Invitation, before an account is created.",
       "Cookies only the server touches. The server sets the session as HttpOnly cookies in its responses. Safari caps cookies written by JavaScript at 7 days, but not these, so nobody has to sign in every week.",
-      "The guard. Every route under _authenticated calls getSessionUserId() first, and sends anyone without a session to /sign-in. getClaims() also refreshes a session that's about to expire.",
-      "Profile, Tipster, entry. A new account gets a Profile (name and photo). Opening AFL Tipping for the first time makes them a Tipster. Opening it during a Season enters them in that Season's Competition, and Auto-tips start from that moment.",
+      "The guard. Every route under _authenticated calls getSessionUserId() first. No session goes to /sign-in. A session whose token doesn't list hot-shots among the sites it may open goes to /no-access. getClaims() also refreshes a session that's about to expire.",
+      "Profile, Tipster, entry. A person's first signed-in request makes their Profile (name and photo), with the same id as their account. Opening AFL Tipping for the first time makes them a Tipster. Opening it during a Season enters them in that Season's Competition, and Auto-tips start from that moment.",
     ],
     files: [
       "src/routes/auth/oauth.$provider.ts",
@@ -81,8 +81,8 @@ export const TOPICS: readonly Topic[] = [
       "src/features/auth/api/session.ts",
       "src/lib/supabase.ts",
     ],
-    adr: [6, 7],
-    why: "Clerk's free plan ended sessions every 7 days. Supabase Auth with server-set cookies has no session limit, and the site already runs on Supabase. Entering a Competition by opening the App is its own decision.",
+    adr: [6, 12, 7],
+    why: "Clerk's free plan ended sessions every 7 days. Supabase Auth with server-set cookies has no session limit. It moved to a project of its own so one account, and one admin page, cover this site and the home apps. Entering a Competition by opening the App is its own decision.",
   },
   {
     id: "tipping",
@@ -269,5 +269,10 @@ export const ADRS: readonly Adr[] = [
     number: 11,
     title: "The Pre-season opens on the Season summary, not My Tips.",
     file: "0011-the-pre-season-opens-on-the-season-summary.md",
+  },
+  {
+    number: 12,
+    title: "Sign-in moves to an identity project shared with the home apps.",
+    file: "0012-sign-in-moves-to-a-shared-identity-project.md",
   },
 ];

@@ -13,7 +13,7 @@ type OverviewMapProps = {
 };
 
 export const OVERVIEW_LABEL =
-  "System map: the browser talks only to the site's Vercel server and, during Games, to Supabase Realtime. The server reads and writes Supabase with the secret key. Only the sync and live ingest call Squiggle, started by pg_cron in Supabase.";
+  "System map: the browser talks only to the site's Vercel server and, during Games, to Supabase Realtime. The server signs people in through a separate identity project, and reads and writes Supabase with the secret key. Only the sync and live ingest call Squiggle, started by pg_cron in Supabase.";
 
 export const OVERVIEW_CAPTION =
   "The browser only ever talks to the site's own server, plus a Realtime WebSocket during Games. Only the two sync endpoints call Squiggle, and Supabase's own scheduler starts them. Every other read comes from the site's own tables.";
@@ -275,9 +275,9 @@ export const OverviewMap = ({ current }: OverviewMapProps) => {
         x={760}
         y={150}
         width={210}
-        height={56}
-        title="Supabase Auth"
-        lines={["invite-only · Google or code"]}
+        height={64}
+        title="Identity project"
+        lines={["Supabase Auth, shared", "invite-only · Google or code"]}
       />
       <Node
         {...node}
